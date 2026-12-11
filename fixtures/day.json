@@ -1,0 +1,152 @@
+{
+  "catalog": {
+    "press_tables": [
+      {
+        "code": "TABLE-R",
+        "room": "east",
+        "stations": 2,
+        "opens": 600,
+        "closes": 1200,
+        "maintenance": 0,
+        "specialty": "ticket"
+      }
+    ],
+    "desk_offers": [
+      {
+        "code": "CARD-R",
+        "table_code": "TABLE-R",
+        "channel": "public",
+        "starts": 930,
+        "duration": 40,
+        "stock": 2,
+        "placement": "东窗口 1 时段"
+      }
+    ],
+    "offer_views": [
+      {
+        "code": "V-01",
+        "offer": "CARD-R",
+        "anon": "G5-O55",
+        "seen_at": 610,
+        "clicked_at": 615,
+        "consented": 1,
+        "surface": "east-board",
+        "batch_key": "reader-65"
+      },
+      {
+        "code": "V-NO",
+        "offer": "CARD-R",
+        "anon": "G5-NOO",
+        "seen_at": 612,
+        "clicked_at": 0,
+        "consented": 1,
+        "surface": "east-board",
+        "batch_key": "reader-66"
+      },
+      {
+        "code": "V-INC",
+        "offer": "CARD-R",
+        "anon": "G5-DIRTY",
+        "seen_at": 614,
+        "clicked_at": 604,
+        "consented": 1,
+        "surface": "east-board",
+        "batch_key": "reader-71"
+      }
+    ],
+    "table_bookings": [
+      {
+        "code": "RENT-11",
+        "offer": "CARD-R",
+        "anon": "G5-O55",
+        "confirmed_at": 652,
+        "state": "confirmed",
+        "receipt": "RH-131",
+        "stamp": "志愿者台签"
+      }
+    ],
+    "promotion_models": [
+      {
+        "code": "MODEL-2",
+        "channel": "public",
+        "prior_click": 1,
+        "prior_no_click": 2,
+        "prior_rent": 1,
+        "prior_no_rent": 3,
+        "horizon": 60,
+        "minimum_views": 2
+      }
+    ]
+  },
+  "steps": [
+    [
+      "核对脏点击和成熟曝光",
+      "mature-offer-views",
+      "viewer",
+      {
+        "offer": "CARD-R",
+        "at": 810,
+        "wait": 60
+      },
+      {
+        "views": 2,
+        "dirty": [
+          "V-INC"
+        ]
+      }
+    ],
+    [
+      "预约章与点击成对归因",
+      "attribute-desk-rentals",
+      "viewer",
+      {
+        "offer": "CARD-R",
+        "at": 810,
+        "horizon": 60
+      },
+      {
+        "conversions": 1
+      }
+    ],
+    [
+      "为东窗口排投放卡",
+      "rank-desk-offers",
+      "viewer",
+      {
+        "code": "MODEL-2",
+        "at": 810
+      },
+      {
+        "status": "servable"
+      }
+    ],
+    [
+      "值班员关闭待维护桌面",
+      "revise-print-table",
+      "operator",
+      {
+        "code": "TABLE-R",
+        "if_revision": 1,
+        "maintenance": 1
+      },
+      {
+        "revision": 2
+      }
+    ],
+    [
+      "维护不展示个人推荐",
+      "rank-desk-offers",
+      "viewer",
+      {
+        "code": "MODEL-2",
+        "at": 810
+      },
+      {
+        "status": "no_live_offer",
+        "blocked": [
+          "CARD-R"
+        ]
+      }
+    ]
+  ]
+}
