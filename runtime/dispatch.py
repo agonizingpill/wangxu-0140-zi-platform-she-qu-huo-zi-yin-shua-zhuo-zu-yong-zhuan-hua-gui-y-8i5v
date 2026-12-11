@@ -1,4 +1,5 @@
 """Dispatch a domain command and persist its typed outcome and audit event."""
+from functools import lru_cache
 from hashlib import sha256
 from importlib import import_module
 import json
@@ -8,8 +9,28 @@ from runtime import auth, storage
 from runtime.errors import BusinessError
 
 
+@lru_cache(maxsize=1)
 def operations():
     return import_module("domain.commands").OPERATIONS
+
+
+@lru_cache(maxsize=1)
+def no_replay():
+    return getattr(import_module("domain.commands"), "NO_REPLAY", frozenset())
+
+
+# 纯查询命令不产生任何写入，走只读事务，避免抢占写锁和无意义的 WAL 提交。
+READ_PREFIXES = ("get-", "browse-", "revisions-")
+
+
+def is_read_only(command):
+    return command.startswith(READ_PREFIXES) or command in {
+        "table-operating-window",
+        "desk-offer-capacity",
+        "mature-offer-views",
+        "attribute-desk-rentals",
+        "rank-desk-offers",
+    }
 
 
 def canonical(value):
@@ -25,8 +46,7 @@ def invoke(command, body, role, path=None, request_key=None):
         raise BusinessError("Command body must be an object", 400)
     if role not in auth.ROLES:
         raise BusinessError("Unknown service role", 403)
-    domain = import_module("domain.commands")
-    record = domain.OPERATIONS.get(command)
+    record = operations().get(command)
     if record is None:
         raise BusinessError("Unknown command", 404)
     handler, roles = record
@@ -36,9 +56,9 @@ def invoke(command, body, role, path=None, request_key=None):
     if request_key is not None and (not request_key.isascii() or not 1 <= len(request_key) <= 96):
         raise BusinessError("Invalid idempotency key", 400)
     # Authorization-sensitive reads must see the currently committed policy.
-    if command in getattr(domain, "NO_REPLAY", ()):
+    if command in no_replay():
         request_key = None
-    with storage.transaction(path) as conn:
+    with storage.transaction(path, write=not is_read_only(command)) as conn:
         if request_key:
             old = conn.execute(
                 "SELECT request_digest,result FROM service_replies WHERE operation=? AND role=? AND request_key=?",

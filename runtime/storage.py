@@ -8,6 +8,9 @@ from runtime.errors import BusinessError
 
 BASE = Path(__file__).resolve().parents[1]
 DOMAIN = BASE / "domain"
+# 迁移文件随代码版本固定，进程内按 (schema 目录, 文件名集合) 缓存一次目录扫描，
+# 避免每个连接都重复 glob 与读盘；具体哪些已应用仍以数据库元数据为准。
+_MIGRATION_SCAN = None
 
 
 def location():
@@ -26,9 +29,16 @@ def statements(path):
         raise RuntimeError(f"Incomplete SQL in {path.name}")
 
 
+def _migration_files():
+    global _MIGRATION_SCAN
+    if _MIGRATION_SCAN is None:
+        _MIGRATION_SCAN = tuple(sorted((DOMAIN / "migrations").glob("*.sql")))
+    return _MIGRATION_SCAN
+
+
 def initialize(conn):
     schema = DOMAIN / "schema.sql"
-    migrations = sorted((DOMAIN / "migrations").glob("*.sql"))
+    migrations = _migration_files()
     known = conn.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='service_metadata'"
     ).fetchone()
@@ -36,6 +46,16 @@ def initialize(conn):
         "SELECT 1 FROM service_metadata WHERE name='schema:domain'"
     ).fetchone():
         return
+    # 已初始化的库：只需核对当前代码携带的迁移是否都登记过，全部在案即免开写锁。
+    if known and migrations:
+        applied = {
+            row["name"] for row in conn.execute(
+                "SELECT name FROM service_metadata WHERE name LIKE 'schema:%'"
+            )
+        }
+        keys = ["schema:domain", *(f"schema:{path.name}" for path in migrations)]
+        if all(key in applied for key in keys):
+            return
     conn.execute("BEGIN IMMEDIATE")
     try:
         for sql in statements(BASE / "runtime" / "schema.sql"):
@@ -77,7 +97,11 @@ def transaction(path=None, *, write=True):
     try:
         conn.execute("BEGIN IMMEDIATE" if write else "BEGIN")
         yield conn
-        conn.commit()
+        # 只读事务没有任何改动，回滚释放共享锁即可，避免一次无意义的 WAL 提交。
+        if write:
+            conn.commit()
+        else:
+            conn.rollback()
     except sqlite3.IntegrityError as error:
         conn.rollback()
         raise BusinessError("This record conflicts with persistent constraints", code="constraint") from error

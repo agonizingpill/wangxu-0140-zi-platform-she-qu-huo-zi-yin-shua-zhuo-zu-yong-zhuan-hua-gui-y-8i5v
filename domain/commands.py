@@ -1,5 +1,5 @@
 """Operating permissions and route names for the service."""
-from domain import press_tables, desk_offers, offer_views, table_bookings, promotion_models
+from domain import press_tables, desk_offers, offer_views, table_bookings, promotion_models, paper_cutting
 
 ALL = ('admin', 'operator', 'viewer')
 TEAM = ('admin', 'operator')
@@ -41,7 +41,14 @@ OPERATIONS = {
     'revisions-offer-model': (promotion_models.revisions, TEAM),
     'get-offer-model': (promotion_models.current, ALL),
     'rank-desk-offers': (promotion_models.evaluate, ALL),
+    'register-paper-plan': (paper_cutting.register_plan, TEAM),
+    'browse-paper-plan': (paper_cutting.browse_plans, ALL),
+    'create-paper-cutting-order': (paper_cutting.create_order, TEAM),
+    'finalize-paper-cutting-order': (paper_cutting.finalize_order, TEAM),
+    'get-paper-cutting-order': (paper_cutting.get_order, ALL),
 }
 
-# Mutable evidence, revocations and revisions must be checked on every request.
-NO_REPLAY = frozenset(OPERATIONS)
+# 裁纸单开单和领队准信登记可能被客户端重试，需要按请求键幂等重放；
+# 其余涉及可变证据、撤销与修订的读操作仍必须在每次请求看到最新已提交策略。
+REPLAYABLE = frozenset({'create-paper-cutting-order', 'finalize-paper-cutting-order'})
+NO_REPLAY = frozenset(OPERATIONS) - REPLAYABLE

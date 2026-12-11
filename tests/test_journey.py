@@ -7,7 +7,12 @@ from tests.setup_case import Scenario
 
 class JourneyTests(Scenario):
     def test_failed_command_does_not_write_an_audit_event(self):
-        label, command, role, body, expected = sample()['steps'][0]
+        # 纯查询走只读事务、不写审计事件；这里用一个真正的写命令验证审计语义。
+        command, role = 'register-offer-view', 'operator'
+        body = {
+            'code': 'V-AUDIT', 'offer': 'CARD-R', 'anon': 'G5-AUDIT', 'seen_at': 610,
+            'clicked_at': 615, 'consented': 1, 'surface': 'east-board', 'batch_key': 'reader-audit',
+        }
         with connect(self.path) as conn:
             before = conn.execute('SELECT count(*) FROM service_events').fetchone()[0]
             self.rejected('unknown-command', body, 'business_rule', role)
